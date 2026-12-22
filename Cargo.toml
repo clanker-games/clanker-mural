@@ -1,0 +1,58 @@
+[package]
+name = "mural"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# A test requires this section to be exactly `engine` and `serde`: game code
+# cannot name another crate.
+[dependencies]
+engine.workspace = true
+serde.workspace = true
+
+# Not limited.
+[dev-dependencies]
+net.workspace = true
+
+[lints]
+workspace = true
+
+# `tools` holds the `sim`, `play`, `player` and `ship` binaries of this game.
+# Commands without `-p` act on the game alone.
+[workspace]
+resolver = "3"
+members = ["tools"]
+
+# The engine is a library at a fixed place, beside this folder. Its crates are
+# read-only here.
+[workspace.dependencies]
+engine = { path = "../clanker-engine/crates/engine" }
+sim = { path = "../clanker-engine/crates/sim" }
+play = { path = "../clanker-engine/crates/play" }
+ship = { path = "../clanker-engine/crates/ship" }
+net = { path = "../clanker-engine/crates/net" }
+mural = { path = "." }
+serde = { version = "=1.0.230", features = ["derive"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# The game builds fast and the engine runs fast. `sim` and `play` are glue, so they
+# build unoptimized.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev.package.sim]
+opt-level = 0
+
+[profile.dev.package.play]
+opt-level = 0
+
+# The engine's commit this game is built with, which CI checks out beside it.
+# `cargo ship pin` writes it (A99).
+[workspace.metadata.engine]
+rev = "82946733bf569e4c1499b5a0ad6fd11459c955f9"

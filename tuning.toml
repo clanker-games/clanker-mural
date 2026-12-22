@@ -1,0 +1,11 @@
+# The board of a world made from now on, in tiles, 16 to 1024 a side. A world
+# keeps the board it was made with. 1024 by 1024 is a megabyte of state.
+columns = 192
+rows = 96
+
+first = 10               # steps from a direction's first tile to its second
+repeat = 2               # steps between two tiles after that
+
+bg_color = "#0f1115"
+board_color = "#23272f"
+line_color = "#2b303a"   # a line each eight tiles

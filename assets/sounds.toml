@@ -1,0 +1,7 @@
+# Mural's one sound. A player hears their own brush and no one else's.
+
+# A dab of paint.
+[paint]
+preset = "blip"
+seed = 6
+volume = 0.12

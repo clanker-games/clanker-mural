@@ -1,0 +1,281 @@
+# Builds the game for Windows, Linux, macOS on Apple silicon and the browser, and
+# on a tag v* makes a GitHub release of the zips (A99 of the engine, macOS since
+# A154), with release.json, the tag and each zip's SHA-256, which a launcher reads
+# (A102), and NOTES.md, the game's release notes, which the launcher and the games
+# page show (A139). The release's own text on GitHub is that tag's notes. Run it
+# by hand from the Actions tab to get the zips as artifacts without a release.
+#
+# The Mac is apart from the rest (A163). GitHub's macOS runners are sometimes all
+# taken, and a job no runner takes for a while is cancelled ("not acquired by
+# Runner of type hosted"). So `release` waits only for Windows, Linux and the
+# browser, and `mac-release` adds the Mac's zip and its line in release.json to
+# that release once `mac` has built it. When `mac` fails, "Re-run failed jobs" on
+# the run builds it again and adds it then. A minute on a macOS runner counts as
+# ten of a private repository's free minutes, and as none of a public one's. Macs
+# with Intel processors are left out: they would be a second `mac` job on
+# `macos-15-intel`.
+#
+# The engine is checked out beside the game at the commit Cargo.toml pins in
+# [workspace.metadata.engine] rev, which `cargo ship pin` writes. That commit has
+# to be pushed to the engine's repository. If that repository is private, add a
+# secret ENGINE_TOKEN, a token that can read it.
+#
+# Each build keeps its compiled crates in GitHub's cache (A189). A run on a tag
+# can read only a cache saved on main, so the builds also run on a push to main
+# that changes what is compiled, and only those runs save: a tag's run then
+# finds them. Push such a change before its tag, and let its run end first, or
+# the tag's run compiles more. In a private repository that run is paid for,
+# the Mac's minutes ten times over. The tool `ship` is built in release, so the
+# player it builds is in the same target folder and compiles none of its crates
+# a second time.
+name: ship
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    # Paths are not read for a tag's push.
+    paths: [Cargo.toml, Cargo.lock, rust-toolchain.toml, .cargo/**, .github/workflows/ship.yml]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, what: native }
+          - { os: ubuntu-latest, what: native }
+          - { os: ubuntu-latest, what: web }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: game
+
+      - name: The engine commit the game pins
+        id: engine
+        shell: bash
+        run: |
+          rev=$(sed -n '/^\[workspace\.metadata\.engine\]/,/^\[/s/^rev = "\(.*\)"/\1/p' game/Cargo.toml)
+          if [ -z "$rev" ]; then
+            echo "Cargo.toml pins no engine commit: run cargo ship pin, commit and push" >&2
+            exit 1
+          fi
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          echo "build=${GITHUB_SHA::7}-${rev::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: msholmesdev/clanker-engine
+          ref: ${{ steps.engine.outputs.rev }}
+          path: clanker-engine
+          token: ${{ secrets.ENGINE_TOKEN || github.token }}
+
+      - name: The sound and gamepad libraries, on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+
+      - name: The toolchain the game pins
+        working-directory: game
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        id: cache
+        with:
+          workspaces: game -> target
+          key: ${{ matrix.os }}-${{ matrix.what }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # cargo takes a file newer than its build for a changed one. A fresh
+      # checkout makes every file of the engine new, so on a cache of this same
+      # engine commit (the key holds Cargo.toml, which pins it) the engine is
+      # dated far back, and its crates are not compiled again.
+      - name: The engine's files dated back, on a cache of its commit
+        if: steps.cache.outputs.cache-hit == 'true'
+        shell: bash
+        run: find clanker-engine -path clanker-engine/.git -prune -o -type f -exec touch -d 2000-01-01T00:00:00Z {} +
+
+      - name: The version of wasm-bindgen the build uses
+        if: matrix.what == 'web'
+        id: bindgen
+        working-directory: game
+        shell: bash
+        run: |
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: wasm-bindgen, built by its makers
+        if: matrix.what == 'web'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
+
+      - name: Ship
+        working-directory: game
+        # The name `ship` gives the player's build (A127), the game's commit and
+        # the engine's. `play` is compiled with it, so the tool is too, and
+        # `play` is compiled once and not again for the player.
+        env:
+          CLANKER_BUILD: ${{ steps.engine.outputs.build }}
+        run: cargo run --release -q -p tools --bin ship -- ${{ matrix.what }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ship-${{ matrix.os }}-${{ matrix.what }}
+          path: game/out/ship/*.zip
+
+  # The Mac's build: the same steps as `build`'s for a native zip, in a job of
+  # its own so `release` does not wait for it.
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: game
+
+      - name: The engine commit the game pins
+        id: engine
+        shell: bash
+        run: |
+          rev=$(sed -n '/^\[workspace\.metadata\.engine\]/,/^\[/s/^rev = "\(.*\)"/\1/p' game/Cargo.toml)
+          if [ -z "$rev" ]; then
+            echo "Cargo.toml pins no engine commit: run cargo ship pin, commit and push" >&2
+            exit 1
+          fi
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          echo "build=${GITHUB_SHA::7}-${rev::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: msholmesdev/clanker-engine
+          ref: ${{ steps.engine.outputs.rev }}
+          path: clanker-engine
+          token: ${{ secrets.ENGINE_TOKEN || github.token }}
+
+      - name: The toolchain the game pins
+        working-directory: game
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        id: cache
+        with:
+          workspaces: game -> target
+          key: native
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # cargo takes a file newer than its build for a changed one. A fresh
+      # checkout makes every file of the engine new, so on a cache of this same
+      # engine commit (the key holds Cargo.toml, which pins it) the engine is
+      # dated far back, and its crates are not compiled again.
+      - name: The engine's files dated back, on a cache of its commit
+        if: steps.cache.outputs.cache-hit == 'true'
+        shell: bash
+        run: find clanker-engine -path clanker-engine/.git -prune -o -type f -exec touch -d 2000-01-01T00:00:00Z {} +
+
+      - name: Ship
+        working-directory: game
+        # The name `ship` gives the player's build (A127), the game's commit and
+        # the engine's. `play` is compiled with it, so the tool is too, and
+        # `play` is compiled once and not again for the player.
+        env:
+          CLANKER_BUILD: ${{ steps.engine.outputs.build }}
+        run: cargo run --release -q -p tools --bin ship -- native
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ship-macos-native
+          path: game/out/ship/*.zip
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: ship-*-latest-*
+          merge-multiple: true
+
+      # What a launcher reads to know the newest build (A102 of the engine), at
+      # releases/latest/download/release.json, with no call to GitHub's API.
+      - name: release.json, the tag and the SHA-256 of each zip
+        working-directory: dist
+        run: |
+          {
+            printf '{\n  "tag": "%s",\n  "files": [' "$GITHUB_REF_NAME"
+            comma=""
+            for zip in *.zip; do
+              hash=$(sha256sum "$zip" | cut -d ' ' -f 1)
+              printf '%s\n    { "name": "%s", "sha256": "%s" }' "$comma" "$zip" "$hash"
+              comma=","
+            done
+            printf '\n  ]\n}\n'
+          } > release.json
+          cat release.json
+
+      # The game's release notes (A139), from the tagged commit, which
+      # `cargo ship notes` wrote.
+      - uses: actions/checkout@v4
+        with:
+          path: game
+          sparse-checkout: NOTES.md
+          sparse-checkout-cone-mode: false
+
+      - name: NOTES.md, and this tag's notes as the release's text
+        run: |
+          if [ ! -f game/NOTES.md ]; then
+            echo "the game has no NOTES.md: copy the engine's template/NOTES.md to its root" >&2
+            exit 1
+          fi
+          cp game/NOTES.md dist/NOTES.md
+          awk -v tag="$GITHUB_REF_NAME" '
+            /^# / { on = ($2 == tag); next }
+            on { print }
+          ' game/NOTES.md > tag-notes.md
+          if ! grep -q '^- ' tag-notes.md; then
+            echo "NOTES.md has no notes of $GITHUB_REF_NAME: run cargo ship notes $GITHUB_REF_NAME before tagging" >&2
+            echo "No notes for this release." > tag-notes.md
+          fi
+          cat tag-notes.md
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/release.json dist/NOTES.md
+          --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file tag-notes.md
+
+  # The Mac's zip, added to the release `release` made, and its line added to
+  # that release's release.json. Run again, it replaces both, so the zip is
+  # never listed twice.
+  mac-release:
+    needs: [mac, release]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ship-macos-native
+          path: dist
+
+      - name: The Mac's zip and its line in release.json
+        working-directory: dist
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern release.json
+          for zip in *.zip; do
+            hash=$(sha256sum "$zip" | cut -d ' ' -f 1)
+            jq --arg name "$zip" --arg sha "$hash" \
+              '.files |= (map(select(.name != $name)) + [{ name: $name, sha256: $sha }])' \
+              release.json > release.new.json
+            mv release.new.json release.json
+          done
+          cat release.json
+          gh release upload "$GITHUB_REF_NAME" *.zip release.json --repo "$GITHUB_REPOSITORY" --clobber
