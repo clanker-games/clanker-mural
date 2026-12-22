@@ -15,6 +15,8 @@ v0.3, dated today, and commits nothing. -->
 
 ## Fixes
 
+- When many of you leave at once, everyone's painting is kept, and the world opens again right away.
+
 # v0.1 · 2026-12-22
 
 ## Gameplay

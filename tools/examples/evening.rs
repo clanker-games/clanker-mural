@@ -10,15 +10,15 @@
 //! 3. The owner's player is closed with no `Exit`. The others play on.
 //! 4. Both hosts leave, and the guests wait. A host comes back and it goes on
 //!    from what the guests hold.
-//! 5. Everyone leaves, faster than the hub takes saves, six in ten minutes, so
-//!    the last save stays on the device of the host who left last, and the hub
-//!    keeps the world two minutes. They open it again after that to the board as
-//!    it was left, and paint in their own color.
+//! 5. Everyone leaves, each with a save the hub takes. The host who left last
+//!    opens it again at once to the board as it was left, and paints in their
+//!    own color. A hub that takes fewer saves keeps the world two minutes, and
+//!    they wait for it.
 //!
 //! First `spacetime start --listen-addr 127.0.0.1:3000`, and in the engine
 //! `cargo ship hub --server http://127.0.0.1:3000`; then `cargo run --release -q
-//! -p tools --example evening`, with `-- --uri URI` for another server. Three
-//! minutes, two of them that wait, with pictures in `out/evening`. Exit code 1 when it fails.
+//! -p tools --example evening`, with `-- --uri URI` for another server. Half
+//! a minute, with pictures in `out/evening`. Exit code 1 when it fails.
 
 // The one place of the game's repository a clock is read: how long a player
 // waits is the question here. The game itself reads none.
