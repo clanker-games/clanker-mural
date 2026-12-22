@@ -11,10 +11,14 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
-- The first Mural: a board of tiles to paint with friends, eight at once, in a world that is kept between sessions. Make one under `Shared worlds` and ask people in from `Worlds` in the launcher or on the games page.
-- Your color, your count, your brush and your place are yours every time you come back.
-- Three brushes, 1, 3 and 5 tiles wide.
-
 ## Interface
 
 ## Fixes
+
+# v0.1 · 2026-12-22
+
+## Gameplay
+
+- The first Mural: a board of tiles to paint with friends, eight at once, in a world that is kept between sessions. Make one under `Shared worlds` and ask people in from `Worlds` in the launcher or on the games page.
+- Your color, your count, your brush and your place are yours every time you come back.
+- Three brushes, 1, 3 and 5 tiles wide.
