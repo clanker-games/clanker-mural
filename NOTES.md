@@ -15,7 +15,12 @@ v0.3, dated today, and commits nothing. -->
 
 ## Fixes
 
+# v0.1.1 · 2026-12-22
+
+## Fixes
+
 - When many of you leave at once, everyone's painting is kept, and the world opens again right away.
+- `Play alone` shows you alone, not seven more painters who are not there.
 
 # v0.1 · 2026-12-22
 

@@ -10,7 +10,9 @@
 //! direction is doing, is by seat, and no save has it.
 //!
 //! Alone, or in a match that is no world's, no member is named, and seat 0 is
-//! member 1, seat 1 member 2.
+//! member 1, seat 1 member 2. Alone the other seats are not away, they only
+//! hold nothing, so there a seat past the first is empty until it holds
+//! something.
 //!
 //! Its tuning is `tuning.toml`, its one asset is `assets/sounds.toml`, and its
 //! tests are in `tests/`. `cargo sim` runs it headless; `cargo play` opens its
@@ -128,6 +130,20 @@ pub struct Painter {
     pub y: usize,
     /// Which of [`BRUSHES`] they hold.
     pub brush: usize,
+}
+
+impl Painter {
+    /// Member `at + 1`'s things before they were ever in, on a board of `columns`
+    /// by `rows`: each begins at a place of their own round its middle.
+    fn new(at: usize, columns: usize, rows: usize) -> Painter {
+        Painter {
+            seen: false,
+            painted: 0,
+            x: columns / 2 - 6 + at % 4 * 4,
+            y: rows / 2 - 6 + at / 4 * 4,
+            brush: 0,
+        }
+    }
 }
 
 /// A seat, which is of the session: no save has it.
@@ -347,15 +363,19 @@ impl World {
 
     /// A number and a count a member who was ever in: on their color while
     /// they are in, and in it while they are away. The seat's own has an edge.
+    /// One who is away and did nothing at all has none: v0.1 kept the seven
+    /// empty seats of a board played alone as members who were in.
     fn draw_counts(&self, seat: u32, d: &mut DrawList) {
         d.rect(Rect::new(0.0, 0.0, 640.0, VIEW.y), self.tuning.bg_color);
         let own = self.seats.get(seat as usize).map_or(0, |seat| seat.member);
         for (at, painter) in self.painters.iter().enumerate() {
-            if !painter.seen {
-                continue;
-            }
             let (left, id) = (at as f32 * 40.0, at as u32 + 1);
             let here = self.seats.iter().any(|seat| u32::from(seat.member) == id);
+            let new = Painter::new(at, self.columns(), self.rows.len());
+            let idle = *painter == Painter { seen: true, ..new };
+            if !painter.seen || (idle && !here) {
+                continue;
+            }
             let mut ink = COLORS[at];
             if here {
                 d.rect(Rect::new(left + 2.0, 2.0, 36.0, 10.0), ink).tag("member", id);
@@ -399,14 +419,7 @@ impl Game for World {
     fn new(_seed: u64, tuning: Tuning) -> Self {
         let columns = tuning.columns.clamp(SIDE.0, SIDE.1);
         let rows = tuning.rows.clamp(SIDE.0, SIDE.1);
-        // Each member begins at a place of their own round the board's middle.
-        let painters = (0..MEMBERS).map(|at| Painter {
-            seen: false,
-            painted: 0,
-            x: columns / 2 - 6 + at % 4 * 4,
-            y: rows / 2 - 6 + at / 4 * 4,
-            brush: 0,
-        });
+        let painters = (0..MEMBERS).map(|at| Painter::new(at, columns, rows));
         World {
             rows: vec![char::from(BARE).to_string().repeat(columns); rows],
             painters: painters.collect(),
@@ -426,9 +439,11 @@ impl Game for World {
         let (columns, rows) = (self.columns(), self.rows.len());
         for (at, seat) in self.seats.iter_mut().enumerate() {
             let input = inputs.get(at).copied().unwrap_or(Input::AWAY);
+            let own = at as u8 + 1;
+            let holds = input.a || input.b || input.axis_x() != 0.0 || input.axis_y() != 0.0;
             let member = match (input.away, input.member) {
                 (true, _) => 0,
-                (false, 0) => at as u8 + 1,
+                (false, 0) if at == 0 || holds || seat.member == own => own,
                 (false, member) => member,
             };
             if member != seat.member {

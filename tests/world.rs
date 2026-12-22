@@ -90,6 +90,52 @@ fn with_no_member_named_seat_0_is_member_1() {
     assert!(alone.seats[1..].iter().all(|seat| seat.member == 0));
 }
 
+/// `Play alone` gives the seven other seats inputs that hold nothing, and not
+/// away ones: no one is in them, on the board or in the counts, until one holds
+/// something, and then they stay.
+#[test]
+fn alone_no_one_is_in_the_other_seats() {
+    let mut world = World::new(1, Tuning::default());
+    let mut inputs = [Input::NONE; SEATS];
+    inputs[0].a = true;
+    let step = |world: &mut World, inputs: &[Input]| {
+        for _ in 0..30 {
+            world.step_players(inputs, &mut Vec::new());
+        }
+        world.seats.iter().map(|seat| seat.member).collect::<Vec<u8>>()
+    };
+    assert_eq!(step(&mut world, &inputs), [1, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(texts(&world, 0, "number"), ["1"]);
+    let mut list = DrawList::new();
+    world.draw(&mut list);
+    let brushes = (list.commands().iter())
+        .filter(|command| command.tag.as_ref().is_some_and(|tag| tag.kind == "brush"));
+    assert_eq!(brushes.count(), 1);
+    inputs[2].right = true;
+    step(&mut world, &inputs);
+    inputs[2] = Input::NONE;
+    assert_eq!(step(&mut world, &inputs), [1, 0, 3, 0, 0, 0, 0, 0]);
+    inputs[2] = Input::AWAY;
+    step(&mut world, &inputs);
+    inputs[2] = Input::NONE;
+    assert_eq!(step(&mut world, &inputs), [1, 0, 0, 0, 0, 0, 0, 0]);
+}
+
+/// A board that v0.1 kept has seven members who did nothing: its counts leave
+/// them out, and not one who only moved.
+#[test]
+fn a_board_of_v0_1_played_alone_shows_one_painter() {
+    let small = Tuning { columns: 40, rows: 20, ..Tuning::default() };
+    let mut world = World::new(1, small);
+    world.step(&Input { a: true, ..Input::NONE }, &mut Vec::new());
+    for painter in &mut world.painters[..SEATS] {
+        painter.seen = true;
+    }
+    world.painters[4].x += 1;
+    let loaded = World::load(1, Tuning::default(), &world.save().unwrap()).unwrap();
+    assert_eq!(texts(&loaded, 0, "number"), ["1", "5"]);
+}
+
 #[test]
 fn a_held_direction_moves_a_tile_waits_and_then_runs() {
     let Tuning { first, repeat, .. } = Tuning::default();
@@ -191,7 +237,7 @@ fn a_save_that_is_no_board_of_this_game_does_not_load() {
 /// Everyone who was ever in has a number and a count, whoever is in now.
 #[test]
 fn the_counts_name_everyone_who_was_ever_in() {
-    let world = end("#3 a:1 away:20 | wait:5 away:1 #12 a:15");
+    let world = end("#3 a:1 away:20 | right:5 away:1 #12 a:15");
     // Seat 1 was member 2, by its seat, before member 12 came in.
     assert_eq!(texts(&world, 1, "number"), ["2", "3", "12"]);
     assert_eq!(texts(&world, 1, "count"), ["0", "1", "1"]);
@@ -205,7 +251,7 @@ fn the_counts_name_everyone_who_was_ever_in() {
 /// one who is out of it is a number at its edge.
 #[test]
 fn the_view_follows_its_member_and_names_those_out_of_it() {
-    let world = end("up+left:600 | wait:600");
+    let world = end("up+left:600 | right:1 wait:599");
     assert_eq!(world.board_at(0), vec2(VIEW.x, VIEW.y));
     assert_eq!(texts(&world, 0, "edge"), ["2"]);
     assert_eq!(texts(&world, 1, "edge"), ["1"]);
