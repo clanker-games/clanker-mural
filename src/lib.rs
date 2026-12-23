@@ -398,6 +398,7 @@ impl World {
 impl Game for World {
     const NAME: &'static str = "mural";
     const TITLE: &'static str = "Mural";
+    const ICON: Option<&'static [u8]> = Some(include_bytes!("../icon.png"));
     const CANVAS_SIZE: (u32, u32) = (640, 360);
     const PLAYERS: u32 = SEATS as u32;
     const NETCODE: Netcode = Netcode::Rollback;
