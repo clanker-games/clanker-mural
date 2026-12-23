@@ -15,6 +15,10 @@ v0.3, dated today, and commits nothing. -->
 
 ## Fixes
 
+# v0.3 · 2026-12-23
+
+## Fixes
+
 - On Windows the taskbar shows the game's icon, where it showed a blank window.
 
 # v0.2 · 2026-12-23
