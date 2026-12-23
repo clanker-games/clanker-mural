@@ -13,9 +13,13 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
-- The game has its own icon, in its window and on the taskbar.
-
 ## Fixes
+
+# v0.2 · 2026-12-23
+
+## Interface
+
+- The game has its own icon, in its window and on the taskbar.
 
 # v0.1.1 · 2026-12-22
 
